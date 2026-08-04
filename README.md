@@ -23,6 +23,10 @@ Ce dépôt est prêt à être publié tel quel :
 2. Source : *Deploy from a branch*, branche `main` (ou celle publiée), dossier `/ (root)`.
 3. Le site est ensuite accessible à l'URL fournie par GitHub (`https://<compte>.github.io/<dépôt>/`).
 
+## Statut
+
+Site déployé sur GitHub Pages.
+
 ## Crédits
 
 Pictogrammes ARASAAC — propriété du Gouvernement d'Aragon, créés par Sergio Palao pour ARASAAC (arasaac.org), distribués sous licence Creative Commons BY-NC-SA.
