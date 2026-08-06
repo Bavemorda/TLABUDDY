@@ -121,7 +121,7 @@
   </div>
 
   <footer>
-    <p class="no-print">Cliquez sur <b>✎ Modifier le tableau</b> : chaque case reçoit alors ses boutons <b>✎</b> (texte, couleur, pictogramme), <b>◀ ▶</b> (déplacer) et <b>✕</b> (vider). Le titre devient modifiable. Le menu <b>Taille</b> choisit le nombre de cases (6, 9, 12, 16, 20 ou 24) : les cases manquantes sont ajoutées vides à la fin, et réduire la taille retire les dernières cases (avec confirmation si elles sont remplies). Vos changements sont conservés ; <b>⬇ Télécharger</b> enregistre une copie du tableau modifié.</p>
+    <p class="no-print">Cliquez sur <b>✎ Modifier le tableau</b> : chaque case reçoit alors ses boutons <b>✎</b> (texte, couleur, pictogramme), <b>◀ ▶</b> (déplacer) et <b>✕</b> (vider). Le titre devient modifiable. Le menu <b>Taille</b> choisit le nombre de cases (6, 9, 12, 16, 20 ou 24). Les colonnes sont préservées : chaque colonne garde son contenu et se complète par des cases vides, de sorte qu'une catégorie reste toujours au même endroit. Réduire la taille retire le bas des colonnes et les colonnes de droite, avec confirmation si des cases remplies sont concernées. Vos changements sont conservés ; <b>⬇ Télécharger</b> enregistre une copie du tableau modifié.</p>
     <p>Pictogrammes ARASAAC — propriété du Gouvernement d'Aragon, créés par Sergio Palao pour ARASAAC (arasaac.org), distribués sous licence Creative Commons BY-NC-SA.</p>
   </footer>
 </div>
@@ -157,6 +157,9 @@ const CATS = {q:'question', pers:'personne', verbe:'verbe', desc:'description', 
 /* tailles de grille courantes en CAA : nombre de cases -> [colonnes, lignes] */
 const GRILLES = {6:[3,2], 9:[3,3], 12:[4,3], 16:[4,4], 20:[5,4], 24:[6,4]};
 let voiceOn = true, edit = false, board = [], cur = null;
+/* nombre de lignes de la grille : le tableau se remplit colonne par colonne,
+   chaque colonne regroupant une catégorie. C'est cette valeur qui fixe la mise en page. */
+let lignes = 3;
 
 const grid = document.getElementById('grid');
 const voile = document.getElementById('voile');
@@ -179,27 +182,36 @@ function majTaille(){
   if(!GRILLES[n]) opts.unshift(`<option value="${n}" selected>${n} cases</option>`);
   sel.innerHTML = opts.join('');
 }
+/* Redimensionne en conservant les colonnes : chaque colonne garde son contenu,
+   on la complète par des cases vides en bas et on ajoute ou retire des colonnes
+   entières. Une catégorie reste ainsi toujours au même endroit. */
 function redimensionner(n){
-  if(n === board.length) return;
-  if(n > board.length){
-    while(board.length < n) board.push(caseVide());
-  }else{
-    const retirees = board.length - n, perdues = board.slice(n).filter(remplie).length;
-    const s = k => k > 1 ? 's' : '';
-    if(perdues && !confirm(
-        `Passer à ${n} cases supprimera ${retirees} case${s(retirees)} à la fin du tableau, `
-      + `dont ${perdues} déjà remplie${s(perdues)}.\n\nContinuer ?`)){
-      majTaille(); return;
-    }
-    board = board.slice(0, n);
+  if(n === board.length || !GRILLES[n]) return;
+  const [nCols, nLignes] = GRILLES[n];
+  const cols = [];
+  for(let j = 0; j*lignes < board.length; j++) cols.push(board.slice(j*lignes, (j+1)*lignes));
+
+  const garde = [], perdu = [];
+  for(let j = 0; j < Math.max(cols.length, nCols); j++){
+    const c = cols[j] || [];
+    if(j >= nCols){ perdu.push(...c); continue; }
+    garde.push(...c.slice(0, nLignes));
+    perdu.push(...c.slice(nLignes));
+    while(garde.length < (j+1)*nLignes) garde.push(caseVide());
   }
+
+  const perdues = perdu.filter(remplie).length, s = k => k > 1 ? 's' : '';
+  if(perdues && !confirm(
+      `Passer à ${n} cases retirera ${perdu.length} case${s(perdu.length)}, `
+    + `dont ${perdues} déjà remplie${s(perdues)}.\n\nContinuer ?`)){
+    majTaille(); return;
+  }
+  board = garde; lignes = nLignes;
   dessine(); save();
 }
 
 function dessine(){
-  const g = GRILLES[board.length];
-  const lignes = g ? g[1] : 3;
-  const cols = g ? g[0] : Math.ceil(board.length/lignes);
+  const cols = Math.max(1, Math.ceil(board.length/lignes));
   grid.style.setProperty('--cols', cols);
   grid.style.setProperty('--rows', lignes);
   majTaille();
@@ -223,7 +235,7 @@ function dire(t){
   speechSynthesis.cancel(); speechSynthesis.speak(u);
 }
 async function save(){
-  try{ localStorage.setItem('tla-tableau', JSON.stringify({titre:document.getElementById('titre').textContent, board})); }catch(e){}
+  try{ localStorage.setItem('tla-tableau', JSON.stringify({titre:document.getElementById('titre').textContent, lignes, board})); }catch(e){}
 }
 
 /* ----- panneau ----- */
@@ -341,7 +353,8 @@ document.getElementById('addBtn').onclick = () => {
 };
 document.getElementById('reset').onclick = () => {
   if(!confirm('Revenir au tableau d’origine ? Vos modifications seront perdues.')) return;
-  board = defaut(); document.getElementById('titre').textContent = 'Tableau de Langage Assisté (TLA) — le jeu de la tour';
+  board = defaut(); lignes = 3;
+  document.getElementById('titre').textContent = 'Tableau de Langage Assisté (TLA) — le jeu de la tour';
   dessine(); save();
 };
 document.getElementById('print').onclick = () => window.print();
@@ -351,7 +364,7 @@ document.getElementById('speak').onclick = e => {
   e.currentTarget.textContent = voiceOn ? '🔊 Voix activée' : '🔇 Voix coupée';
 };
 document.getElementById('dl').onclick = () => {
-  const preset = JSON.stringify({titre:document.getElementById('titre').textContent, board}).replace(/</g,'\\u003c');
+  const preset = JSON.stringify({titre:document.getElementById('titre').textContent, lignes, board}).replace(/</g,'\\u003c');
   let html = '<!doctype html>\n<script>window.__PRESET__=' + preset + ';<\/script>\n' + document.documentElement.outerHTML;
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([html], {type:'text/html'}));
@@ -364,6 +377,7 @@ document.getElementById('dl').onclick = () => {
   if(!etat){ try{ const r = localStorage.getItem('tla-tableau'); if(r) etat = JSON.parse(r); }catch(e){} }
   if(etat && Array.isArray(etat.board)){
     board = etat.board;
+    if(etat.lignes) lignes = etat.lignes;
     if(etat.titre) document.getElementById('titre').textContent = etat.titre;
   }
   dessine();
